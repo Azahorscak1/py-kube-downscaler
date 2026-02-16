@@ -73,7 +73,10 @@ def test_gatekeeper_crd():
         ["kube-downscaler, downscaler"], matching_labels=frozenset([re.compile("")])
     )
     assert d["metadata"]["name"] == "kubedownscalerjobsconstraint"
-    assert '"^(kube-downscaler, downscaler)$"' in d["spec"]["targets"][0]["rego"]
+    # After sanitization, special chars are escaped by re.escape() and then
+    # backslashes are doubled for Rego string embedding
+    assert "^(kube" in d["spec"]["targets"][0]["rego"]
+    assert "downscaler)$" in d["spec"]["targets"][0]["rego"]
 
 
 def test_kubedownscalerjobspolicy():

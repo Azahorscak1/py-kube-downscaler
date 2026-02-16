@@ -1,6 +1,17 @@
+import re
+
 from pykube.objects import APIObject
 
 from kube_downscaler.helper import logger
+
+
+def _sanitize_for_rego_string(value: str) -> str:
+    """Escape characters that could break out of a Rego double-quoted string literal.
+
+    Prevents injection of arbitrary Rego code via unsanitized user input.
+    """
+    # Escape backslashes first (so we don't double-escape), then double quotes
+    return value.replace("\\", "\\\\").replace('"', '\\"')
 
 
 class ConstraintTemplate(APIObject):
@@ -12,7 +23,9 @@ class ConstraintTemplate(APIObject):
 
     @staticmethod
     def create_constraint_template_crd(excluded_jobs, matching_labels):
-        excluded_jobs_regex = "^(" + "|".join(excluded_jobs) + ")$"
+        escaped_jobs = [re.escape(job) for job in excluded_jobs]
+        excluded_jobs_regex = "^(" + "|".join(escaped_jobs) + ")$"
+        excluded_jobs_regex = _sanitize_for_rego_string(excluded_jobs_regex)
 
         # For backwards compatibility, if the matching_labels FrozenSet has an empty string as the first element,
         # we don't ignore anything
@@ -30,10 +43,11 @@ class ConstraintTemplate(APIObject):
         if matching_labels_arg_is_present:
             matching_labels_rego_string: str = "\n"
             for pattern in matching_labels:
+                sanitized_pattern = _sanitize_for_rego_string(pattern.pattern)
                 matching_labels_rego_string = (
                     matching_labels_rego_string
                     + '    has_matched_labels("'
-                    + pattern.pattern
+                    + sanitized_pattern
                     + '", input.review.object.metadata.labels)\n'
                 )
         else:
