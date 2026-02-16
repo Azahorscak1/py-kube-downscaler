@@ -1,6 +1,16 @@
 from pykube.objects import NamespacedAPIObject
 
 
+def _escape_kyverno_pattern(value: str) -> str:
+    """Escape a string for safe embedding inside a Kyverno single-quoted string.
+
+    Kyverno JMESPath expressions use single-quoted strings. A literal
+    single-quote inside such a string breaks out of the string context.
+    Replace it with the escaped form to prevent policy injection.
+    """
+    return value.replace("\\", "\\\\").replace("'", "\\'")
+
+
 class KubeDownscalerJobsPolicy(NamespacedAPIObject):
     """Support the Kyverno Admission Controller Custom CRDs (https://kyverno.io/docs/introduction/#quick-start)."""
 
@@ -142,9 +152,10 @@ class KubeDownscalerJobsPolicy(NamespacedAPIObject):
         }
 
         for pattern in matching_labels:
+            escaped_pattern = _escape_kyverno_pattern(pattern.pattern)
             matching_labels_condition = {
                 "key": "{{ regex_match('"
-                + pattern.pattern
+                + escaped_pattern
                 + "', '{{element.key}}={{element.value}}') }}",
                 "operator": "Equals",
                 "value": True,
@@ -157,7 +168,8 @@ class KubeDownscalerJobsPolicy(NamespacedAPIObject):
 
     @staticmethod
     def append_excluded_jobs_condition(obj, excluded_jobs, has_matching_labels_arg):
-        excluded_jobs_regex = f"^({'|'.join(excluded_jobs)})$"
+        escaped_jobs = [_escape_kyverno_pattern(job) for job in excluded_jobs]
+        excluded_jobs_regex = f"^({'|'.join(escaped_jobs)})$"
 
         excluded_jobs_condition = {
             "key": "{{ regex_match('"

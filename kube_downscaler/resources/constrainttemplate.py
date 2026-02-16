@@ -3,6 +3,15 @@ from pykube.objects import APIObject
 from kube_downscaler.helper import logger
 
 
+def _escape_rego_string(value: str) -> str:
+    """Escape a string for safe embedding inside a Rego double-quoted string literal.
+
+    Rego strings use Go-style escaping where backslash and double-quote
+    must be escaped to prevent breaking out of the string context.
+    """
+    return value.replace("\\", "\\\\").replace('"', '\\"')
+
+
 class ConstraintTemplate(APIObject):
     """Support the Gatakeeper Admission Controller Custom CRDs (https://open-policy-agent.github.io/gatekeeper/website/docs)."""
 
@@ -12,7 +21,8 @@ class ConstraintTemplate(APIObject):
 
     @staticmethod
     def create_constraint_template_crd(excluded_jobs, matching_labels):
-        excluded_jobs_regex = "^(" + "|".join(excluded_jobs) + ")$"
+        escaped_jobs = [_escape_rego_string(job) for job in excluded_jobs]
+        excluded_jobs_regex = "^(" + "|".join(escaped_jobs) + ")$"
 
         # For backwards compatibility, if the matching_labels FrozenSet has an empty string as the first element,
         # we don't ignore anything
@@ -30,10 +40,11 @@ class ConstraintTemplate(APIObject):
         if matching_labels_arg_is_present:
             matching_labels_rego_string: str = "\n"
             for pattern in matching_labels:
+                escaped_pattern = _escape_rego_string(pattern.pattern)
                 matching_labels_rego_string = (
                     matching_labels_rego_string
                     + '    has_matched_labels("'
-                    + pattern.pattern
+                    + escaped_pattern
                     + '", input.review.object.metadata.labels)\n'
                 )
         else:
